@@ -466,6 +466,7 @@ const RadxLogoMark = ({ variant = 'header' }) => {
       <img
         src={CONTACT_CONFIG.logoSrc}
         alt="RADX Event and Media Solutions"
+        draggable={false}
         onError={() => setImgFailed(true)}
         className="h-24 w-auto object-contain mix-blend-multiply select-none"
       />
@@ -483,34 +484,33 @@ const RadxLogoMark = ({ variant = 'header' }) => {
 
   if (variant === 'avatar') {
     return !imgFailed ? (
-      <div className="w-10 h-10 rounded-full bg-white p-1 flex items-center justify-center shadow-md overflow-hidden shrink-0">
-        <img
-          src={CONTACT_CONFIG.logoSrc}
-          alt="RADX"
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-contain"
-        />
-      </div>
+      <img
+        src={CONTACT_CONFIG.logoSrc}
+        alt="RADX"
+        draggable={false}
+        onError={() => setImgFailed(true)}
+        className="w-10 h-10 rounded-full object-contain bg-white shrink-0 select-none"
+      />
     ) : (
-      <div className="w-10 h-10 rounded-full bg-[#C89B2B] text-[#111111] font-extrabold flex items-center justify-center text-sm shadow-md shrink-0">
+      <div className="w-10 h-10 rounded-full bg-[#C89B2B] text-[#111111] font-extrabold flex items-center justify-center text-sm shrink-0">
         RX
       </div>
     );
   }
 
+  // Header: Original RADX Logo Image Only (No Outer White Pill or Border)
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="flex items-center gap-2.5 select-none">
       {!imgFailed ? (
-        <div className="h-9 px-2.5 rounded-xl bg-white/95 flex items-center justify-center shadow-md border border-[#C89B2B]/40 overflow-hidden group-hover:scale-105 transition-transform">
-          <img
-            src={CONTACT_CONFIG.logoSrc}
-            alt="RADX Logo"
-            onError={() => setImgFailed(true)}
-            className="h-7 w-auto object-contain"
-          />
-        </div>
+        <img
+          src={CONTACT_CONFIG.logoSrc}
+          alt="RADX Event and Media Solutions"
+          draggable={false}
+          onError={() => setImgFailed(true)}
+          className="h-9 w-9 rounded-lg object-cover shrink-0 transition-transform duration-300 group-hover:scale-105"
+        />
       ) : (
-        <span className="w-8 h-8 rounded-full bg-[#C89B2B] flex items-center justify-center text-[#111111] font-extrabold text-xs shadow-lg shadow-[#C89B2B]/30 group-hover:scale-105 transition-transform">
+        <span className="w-8 h-8 rounded-full bg-[#C89B2B] flex items-center justify-center text-[#111111] font-extrabold text-xs group-hover:scale-105 transition-transform">
           RX
         </span>
       )}
