@@ -2031,61 +2031,68 @@ const EventPlannerSection = ({ preselectedCategory, preselectedServices }) => {
     payload.append('Selected_Services', formattedServices);
     payload.append('Additional_Notes', formData.notes || 'None');
 
-    try {
-      const response = await fetch(
-        `https://formsubmit.co/ajax/${CONTACT_CONFIG.recipientEmail}`,
-        {
-          method: 'POST',
-          body: payload,
-          headers: {
-            Accept: 'application/json',
-          },
+    // 1. Fire email dispatch in the background (non-blocking)
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+    fetch(`https://formsubmit.co/ajax/${CONTACT_CONFIG.recipientEmail}`, {
+      method: 'POST',
+      body: payload,
+      keepalive: true,
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+      },
+    })
+      .then((res) => {
+        clearTimeout(timeoutId);
+        if (!res.ok) throw new Error('AJAX fallback');
+      })
+      .catch(() => {
+        clearTimeout(timeoutId);
+        // Silent hidden-iframe fallback (never opens a new browser tab)
+        try {
+          let iframe = document.getElementById('radx-silent-submit-frame');
+          if (!iframe) {
+            iframe = document.createElement('iframe');
+            iframe.id = 'radx-silent-submit-frame';
+            iframe.name = 'radx-silent-submit-frame';
+            iframe.style.display = 'none';
+            document.body.appendChild(iframe);
+          }
+
+          const hiddenForm = document.createElement('form');
+          hiddenForm.action = `https://formsubmit.co/${CONTACT_CONFIG.recipientEmail}`;
+          hiddenForm.method = 'POST';
+          hiddenForm.target = 'radx-silent-submit-frame';
+          hiddenForm.style.display = 'none';
+
+          for (const [key, val] of payload.entries()) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = key;
+            input.value = String(val);
+            hiddenForm.appendChild(input);
+          }
+          document.body.appendChild(hiddenForm);
+          hiddenForm.submit();
+          document.body.removeChild(hiddenForm);
+        } catch {
+          // Ignore secondary fallback errors
         }
-      );
-
-      if (!response.ok) {
-        throw new Error('AJAX dispatch fallback triggered');
-      }
-
-      setSubmittedRef({
-        refId,
-        name: formData.name,
-        category: formData.eventCategory,
-        guests: formData.guestCount,
-        servicesCount: selectedServices.length,
       });
-    } catch {
-      try {
-        const hiddenForm = document.createElement('form');
-        hiddenForm.action = `https://formsubmit.co/${CONTACT_CONFIG.recipientEmail}`;
-        hiddenForm.method = 'POST';
-        hiddenForm.target = '_blank';
-        hiddenForm.style.display = 'none';
 
-        for (const [key, val] of payload.entries()) {
-          const input = document.createElement('input');
-          input.type = 'hidden';
-          input.name = key;
-          input.value = String(val);
-          hiddenForm.appendChild(input);
-        }
-        document.body.appendChild(hiddenForm);
-        hiddenForm.submit();
-        document.body.removeChild(hiddenForm);
-      } catch {
-        // Ignore secondary fallback errors
-      }
-
-      setSubmittedRef({
-        refId,
-        name: formData.name,
-        category: formData.eventCategory,
-        guests: formData.guestCount,
-        servicesCount: selectedServices.length,
-      });
-    } finally {
+    // 2. Show instant confirmation card after a crisp 400ms tactile transition
+    setTimeout(() => {
       setSubmitting(false);
-    }
+      setSubmittedRef({
+        refId,
+        name: formData.name,
+        category: formData.eventCategory,
+        guests: formData.guestCount,
+        servicesCount: selectedServices.length,
+      });
+    }, 400);
   };
 
   return (
