@@ -35,11 +35,16 @@ const CONTACT_CONFIG = {
   brandTagline: 'EVENT AND MEDIA SOLUTIONS',
   brandSubTagline: 'EVENTS • PRODUCTION • BRANDING',
   logoSrc: '/radx-logo.jpg',
-  address: '18, Jeevarathinam salai, Tondiarpet, Chennai - 81',
+  address: '39, Sanjeevirayan kovil street, Old washermanpet, Chennai - 600021',
+  mapsUrl:
+    'https://www.google.com/maps/dir//RADX+Event+and+Media+Solutions,+39(13A,+Sanjeevarayan+Koil+St,+Sanjeevarayanpet,+Washermanpet,+Chennai,+Tamil+Nadu+600021/@13.1169877,80.2878786,15z/data=!4m8!4m7!1m0!1m5!1m1!1s0x3a526f9b3ffe9d25:0x6542200e77233b50!2m2!1d80.2883131!2d13.118697?entry=ttu&g_ep=EgoyMDI2MTIxNi4wIKXMDSoASAFQAw%3D%3D',
   phoneDisplay: '+91 73058 60998',
   phoneHref: 'tel:+917305860998',
+  instagramUrl: 'https://www.instagram.com/radxeventandmediasolutions?utm_source=qr&evlk=M2ZxdTZ4NzNvcW96',
+  youtubeUrl: 'https://youtube.com/@radxeventandmediasolution?si=S_UiPz-kFtqWCcrq',
   publicEmail: 'radxeventandmediasolutions@gmail.com',
   recipientEmail: 'radxeventandmediasolutions@gmail.com',
+  sheetWebhookUrl: 'https://script.google.com/macros/s/AKfycbz99y_D9b8LcOj8dIebqvo4c5B7lS8076POmZsqnjGO6dA-LjARgoLNKmmY1fNMtRCr/exec',
   whatsappNumber: '917305860998',
   whatsappDisplay: '+91 73058 60998',
 };
@@ -2012,26 +2017,33 @@ const EventPlannerSection = ({ preselectedCategory, preselectedServices }) => {
         ? selectedServices.map((s, i) => `${i + 1}. ${s}`).join('\n')
         : 'Full Turnkey Event Consultation';
 
+    // Exact same fields used for both Email and Spreadsheet
+    const leadData = {
+      Reference_ID: refId,
+      Submitted_At: submittedAt,
+      Client_Name: formData.name.trim(),
+      Client_Phone: formData.phone.trim(),
+      Client_Email: formData.email.trim() || 'Not Provided',
+      Event_Category: formData.eventCategory,
+      Event_Date: formData.eventDate || 'Flexible / TBD',
+      City_Venue: formData.cityVenue.trim() || 'Chennai / TBD',
+      Estimated_Guests: formData.guestCount,
+      Selected_Services: formattedServices,
+      Additional_Notes: formData.notes.trim() || 'None',
+    };
+
     const payload = new FormData();
     payload.append(
       '_subject',
-      `New RADX Event Inquiry [${refId}] - ${formData.eventCategory} (${formData.name})`
+      `New RADX Event Inquiry [${refId}] - ${formData.eventCategory} (${leadData.Client_Name})`
     );
     payload.append('_template', 'table');
     payload.append('_captcha', 'false');
-    payload.append('Reference_ID', refId);
-    payload.append('Submitted_At', submittedAt);
-    payload.append('Client_Name', formData.name);
-    payload.append('Client_Phone', formData.phone);
-    payload.append('Client_Email', formData.email || 'Not Provided');
-    payload.append('Event_Category', formData.eventCategory);
-    payload.append('Event_Date', formData.eventDate || 'Flexible / TBD');
-    payload.append('City_Venue', formData.cityVenue || 'Chennai / TBD');
-    payload.append('Estimated_Guests', formData.guestCount);
-    payload.append('Selected_Services', formattedServices);
-    payload.append('Additional_Notes', formData.notes || 'None');
+    Object.entries(leadData).forEach(([key, val]) => {
+      payload.append(key, val);
+    });
 
-    // 1. Fire email dispatch in the background (non-blocking)
+    // 1. Dispatch email via FormSubmit in the background (non-blocking)
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15000);
 
@@ -2050,7 +2062,6 @@ const EventPlannerSection = ({ preselectedCategory, preselectedServices }) => {
       })
       .catch(() => {
         clearTimeout(timeoutId);
-        // Silent hidden-iframe fallback (never opens a new browser tab)
         try {
           let iframe = document.getElementById('radx-silent-submit-frame');
           if (!iframe) {
@@ -2082,14 +2093,32 @@ const EventPlannerSection = ({ preselectedCategory, preselectedServices }) => {
         }
       });
 
-    // 2. Show instant confirmation card after a crisp 400ms tactile transition
+    // 2. Append row to Google Sheet (text/plain avoids CORS preflight issues)
+    if (
+      CONTACT_CONFIG.sheetWebhookUrl &&
+      CONTACT_CONFIG.sheetWebhookUrl.startsWith('https://script.google.com/')
+    ) {
+      fetch(CONTACT_CONFIG.sheetWebhookUrl, {
+        method: 'POST',
+        mode: 'no-cors',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: JSON.stringify(leadData),
+      }).catch(() => {
+        // Silent failure so email dispatch and UI flow continue unaffected
+      });
+    }
+
+    // 3. Show instant confirmation card after a crisp 400ms transition
     setTimeout(() => {
       setSubmitting(false);
       setSubmittedRef({
         refId,
-        name: formData.name,
-        category: formData.eventCategory,
-        guests: formData.guestCount,
+        name: leadData.Client_Name,
+        category: leadData.Event_Category,
+        guests: leadData.Estimated_Guests,
         servicesCount: selectedServices.length,
       });
     }, 400);
@@ -2115,19 +2144,28 @@ const EventPlannerSection = ({ preselectedCategory, preselectedServices }) => {
             </p>
 
             <div className="mt-10 space-y-5">
-              <div className="flex items-start gap-4">
-                <span className="w-11 h-11 rounded-2xl bg-[#C89B2B]/15 border border-[#C89B2B]/35 flex items-center justify-center shrink-0 text-[#C89B2B]">
+              <a
+                href={CONTACT_CONFIG.mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-start gap-4 group cursor-pointer"
+              >
+                <span className="w-11 h-11 rounded-2xl bg-[#C89B2B]/15 border border-[#C89B2B]/35 group-hover:bg-[#C89B2B]/25 flex items-center justify-center shrink-0 text-[#C89B2B] transition-colors">
                   <MapPin className="w-5 h-5" />
                 </span>
                 <div>
                   <div className="text-xs uppercase tracking-wider text-[#F3EEE3]/50 font-bold">
                     Studio Headquarters
                   </div>
-                  <div className="text-sm font-semibold text-[#F3EEE3] mt-0.5">
-                    {CONTACT_CONFIG.address}
+                  <div className="text-sm font-semibold text-[#F3EEE3] group-hover:text-[#C89B2B] transition-colors mt-0.5 flex items-start gap-1.5">
+                    <span>{CONTACT_CONFIG.address}</span>
+                    <ArrowUpRight className="w-4 h-4 mt-0.5 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity" />
                   </div>
+                  <span className="text-[11px] font-semibold text-[#C89B2B]/90 group-hover:underline mt-0.5 inline-block">
+                    Get directions on Google Maps
+                  </span>
                 </div>
-              </div>
+              </a>
 
               <div className="flex items-start gap-4">
                 <span className="w-11 h-11 rounded-2xl bg-[#C89B2B]/15 border border-[#C89B2B]/35 flex items-center justify-center shrink-0 text-[#C89B2B]">
@@ -2153,6 +2191,33 @@ const EventPlannerSection = ({ preselectedCategory, preselectedServices }) => {
                 <div>
                   <div className="text-xs uppercase tracking-wider text-[#F3EEE3]/50 font-bold">
                     Bookings & Enquiries
+                    <div className="flex flex-wrap items-center gap-3 pt-2">
+                {CONTACT_CONFIG.instagramUrl && (
+                  <a
+                    href={CONTACT_CONFIG.instagramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#F3EEE3]/[0.06] border border-[#C89B2B]/35 hover:bg-[#C89B2B] text-[#F3EEE3] hover:text-[#111111] text-xs font-bold transition-colors"
+                  >
+                    <InstagramIcon className="w-4 h-4" />
+                    <span>Instagram</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 opacity-75" />
+                  </a>
+                )}
+
+                {CONTACT_CONFIG.youtubeUrl && (
+                  <a
+                    href={CONTACT_CONFIG.youtubeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#F3EEE3]/[0.06] border border-[#C89B2B]/35 hover:bg-[#C89B2B] text-[#F3EEE3] hover:text-[#111111] text-xs font-bold transition-colors"
+                  >
+                    <YoutubeIcon className="w-4 h-4" />
+                    <span>YouTube</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 opacity-75" />
+                  </a>
+                )}
+              </div>
                   </div>
                   <a
                     href={`mailto:${CONTACT_CONFIG.publicEmail}`}
@@ -2378,24 +2443,28 @@ const EditorialFooter = ({ onNavigate }) => {
             <p className="mt-4 text-sm text-[#111111]/70 max-w-sm leading-relaxed">
               Full-service event architecture, luxury stage & mandap design, live concert production, branding, and 4K aerial drone cinema.
             </p>
-            <div className="mt-6 flex items-center gap-3">
+           <div className="mt-6 flex items-center gap-3">
               {[
-                { label: 'Instagram', icon: InstagramIcon, href: '#contact' },
-                { label: 'YouTube', icon: YoutubeIcon, href: '#gallery' },
-                { label: 'Facebook', icon: FacebookIcon, href: '#contact' },
-              ].map((soc) => {
-                const SocIcon = soc.icon;
-                return (
-                  <a
-                    key={soc.label}
-                    href={soc.href}
-                    aria-label={soc.label}
-                    className="w-10 h-10 rounded-full bg-[#111111] text-[#F3EEE3] hover:bg-[#C89B2B] hover:text-[#111111] flex items-center justify-center transition-colors"
-                  >
-                    <SocIcon className="w-4 h-4" />
-                  </a>
-                );
-              })}
+                { label: 'Instagram', icon: InstagramIcon, href: CONTACT_CONFIG.instagramUrl },
+                { label: 'YouTube', icon: YoutubeIcon, href: CONTACT_CONFIG.youtubeUrl },
+                { label: 'Facebook', icon: FacebookIcon, href: CONTACT_CONFIG.facebookUrl },
+              ]
+                .filter((soc) => Boolean(soc.href))
+                .map((soc) => {
+                  const SocIcon = soc.icon;
+                  return (
+                    <a
+                      key={soc.label}
+                      href={soc.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`RADX on ${soc.label}`}
+                      className="w-10 h-10 rounded-full bg-[#111111] text-[#F3EEE3] hover:bg-[#C89B2B] hover:text-[#111111] flex items-center justify-center transition-colors"
+                    >
+                      <SocIcon className="w-4 h-4" />
+                    </a>
+                  );
+                })}
             </div>
           </div>
 
@@ -2445,7 +2514,17 @@ const EditorialFooter = ({ onNavigate }) => {
               Contact Studio
             </h4>
             <ul className="mt-4 space-y-3 text-sm text-[#111111]/80">
-              <li className="font-medium">{CONTACT_CONFIG.address}</li>
+              <li>
+                <a
+                  href={CONTACT_CONFIG.mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group inline-flex items-start gap-1.5 font-medium hover:text-[#C89B2B] transition-colors"
+                >
+                  <span>{CONTACT_CONFIG.address}</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 mt-0.5 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity" />
+                </a>
+              </li>
               <li>
                 <a
                   href={CONTACT_CONFIG.phoneHref}
